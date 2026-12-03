@@ -146,12 +146,14 @@ actions:
                 {"type":"wait_for","selector":".item:nth-child(20)"}]'
   every output, the screenshot and the pdf included, shows the page as the
   actions left it. up to 12 actions and 60 s in total. a list that does
-  something runs in a browser and is never cached; the actions cost no
-  extra credits. when an action fails, the list stops and the page still
-  comes back, with the actions_incomplete warning; mark an action
-  "optional": true to go on past it. text output lists each action with its
-  status (ok, failed, skipped, not_run). the cli never prints the text of a
-  type action; put it in a file to keep it out of your shell history.
+  something runs in a browser, is billed as a browser scrape and is never
+  cached; the actions themselves cost no extra credits. if a try fails and
+  is retried, the actions run again from the start, so don't use them for
+  something that must happen only once. when an action fails, the list stops and the page
+  still comes back, with the actions_incomplete warning; mark an action
+  "optional": true to go on past it. text output lists each action with
+  its status (ok, failed, skipped, not_run). the cli never prints the text
+  of a type action; put it in a file to keep it out of your shell history.
   details: https://crawlbrulee.com/docs/scrape/actions`
 
 function addWaitOptions(cmd: Command): Command {

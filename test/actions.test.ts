@@ -90,6 +90,20 @@ describe('parseActionsFlag', () => {
     ).toMatch(/--actions action #2 \(type must be one of wait, scroll, wait_for/)
   })
 
+  it('refuses names that only exist on an object prototype as types', () => {
+    for (const type of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(messageOf(() => parseActionsFlag([JSON.stringify([{ type }])]))).toMatch(
+        /--actions action #1 \(type must be one of/
+      )
+    }
+  })
+
+  it('refuses an action with no type, or a type that is not a string', () => {
+    for (const list of ['[{"selector":"#a"}]', '[{"type":1}]']) {
+      expect(messageOf(() => parseActionsFlag([list]))).toMatch(/type must be one of/)
+    }
+  })
+
   it('leaves the other fields to the api', () => {
     expect(parseActionsFlag(['[{"type":"scroll","pixels":10,"to":"top"}]'])).toEqual([
       { type: 'scroll', pixels: 10, to: 'top' },
@@ -107,29 +121,47 @@ describe('the text of a type action never reaches a message', () => {
 
   it('invalid JSON in a file names the file, not its contents', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'crawlbrulee-actions-'))
-    const path = join(dir, 'a.json')
-    await writeFile(path, `[{"type":"type","text":"${SECRET}",}]`)
-    const msg = messageOf(() => parseActionsFlag([`@${path}`]))
-    await rm(dir, { recursive: true, force: true })
-    expect(msg).toMatch(/must be valid JSON/)
-    expect(msg).not.toContain(SECRET)
-  })
-
-  it('a text that is too long, or holds a line break or tab, is refused here, unquoted', () => {
-    const long = SECRET.repeat(20)
-    for (const text of [long, `${SECRET}\n`, `${SECRET}\tx`]) {
-      const msg = messageOf(() =>
-        parseActionsFlag([JSON.stringify([{ type: 'type', selector: '#p', text }])])
-      )
-      expect(msg).toMatch(/--actions action #1/)
+    try {
+      const path = join(dir, 'a.json')
+      await writeFile(path, `[{"type":"type","text":"${SECRET}",}]`)
+      const msg = messageOf(() => parseActionsFlag([`@${path}`]))
+      expect(msg).toMatch(/must be valid JSON/)
       expect(msg).not.toContain(SECRET)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
     }
   })
 
-  it('a type action with no text is refused', () => {
-    expect(messageOf(() => parseActionsFlag(['[{"type":"type","selector":"#q"}]']))).toMatch(
-      /a type action needs text/
-    )
+  /** The text of a one-action list, as `--actions` gets it. */
+  const typing = (text: unknown): string[] => [
+    JSON.stringify([{ type: 'type', selector: '#p', text }]),
+  ]
+
+  it('takes a text of exactly 200 characters, and refuses 201', () => {
+    const at200 = SECRET + 'x'.repeat(200 - SECRET.length)
+    expect(parseActionsFlag(typing(at200))).toEqual([{ type: 'type', selector: '#p', text: at200 }])
+    const msg = messageOf(() => parseActionsFlag(typing(at200 + 'x')))
+    expect(msg).toBe('invalid --actions action #1 (the text is longer than 200 characters)')
+  })
+
+  it('a text that holds a line break or a tab is refused here, unquoted', () => {
+    for (const text of [`${SECRET}\n`, `${SECRET}\r`, `${SECRET}\tx`]) {
+      const msg = messageOf(() => parseActionsFlag(typing(text)))
+      expect(msg).toBe('invalid --actions action #1 (the text may not hold line breaks or tabs)')
+    }
+  })
+
+  it('a type action with no text, an empty text or a text that is not a string is refused', () => {
+    for (const list of [
+      ['[{"type":"type","selector":"#q"}]'],
+      typing(''),
+      typing(42),
+      typing(null),
+    ]) {
+      expect(messageOf(() => parseActionsFlag(list))).toBe(
+        'invalid --actions action #1 (a type action needs text: a string that is not empty)'
+      )
+    }
   })
 
   it('a bad type next to a secret text does not quote the text', () => {
@@ -144,7 +176,7 @@ describe('buildScrapeRequest — actions', () => {
   it('puts the list at the top level of the sync request', () => {
     const body = buildScrapeRequest('https://example.com', { actions: [JSON.stringify(LIST)] })
     expect(body.actions).toEqual(LIST)
-    expect(body.extract?.screenshot).toBeUndefined()
+    expect(body.extract).not.toHaveProperty('actions')
   })
 
   it('puts the list at the top level of the async request', () => {
@@ -195,9 +227,11 @@ describe('renderScrapeText — the actions report', () => {
     expect(out.indexOf('# actions:')).toBeLessThan(out.indexOf('# warning: actions_incomplete'))
   })
 
-  it('prints nothing about actions when the response has none', () => {
-    const none = { ...fields, actions: undefined, warnings: [] } as CliScrapeResponse
-    expect(renderScrapeText(none)).not.toContain('actions')
+  it('prints nothing about actions when the response has none, or an empty report', () => {
+    for (const actions of [undefined, []]) {
+      const none = { ...fields, actions, warnings: [] } as CliScrapeResponse
+      expect(renderScrapeText(none)).toBe('# hello')
+    }
   })
 })
 

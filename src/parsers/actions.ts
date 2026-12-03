@@ -1,5 +1,6 @@
 import type { ScrapeAction, ScrapeActionType } from '@crawlbrulee/sdk'
-import { readFileSync } from 'fs'
+
+import { readJsonFlag, toList } from './json-flag.js'
 
 // The text of a `type` action is often a secret (a password, a search the user
 // wants private). No message in this file may ever hold it, or a raw flag
@@ -32,33 +33,14 @@ const MAX_TYPE_TEXT = 200
 export function parseActionsFlag(
   actions: string | string[] | undefined
 ): ScrapeAction[] | undefined {
-  const list = actions === undefined ? [] : Array.isArray(actions) ? actions : [actions]
-  if (list.length === 0) return undefined
+  const list = toList(actions)
+  if (list[0] === undefined) return undefined
   if (list.length > 1) {
     throw new Error('--actions is given more than once (put every action in one JSON array)')
   }
-  const raw = list[0] as string
 
-  // Name a file by its `@path`. Inline JSON can hold a `type` text, so it is
-  // never shown: the label is just the flag.
-  const fromFile = raw.startsWith('@')
-  const label = fromFile ? `--actions '${raw}'` : '--actions'
-  let text = raw
-  if (fromFile) {
-    try {
-      text = readFileSync(raw.slice(1), 'utf8')
-    } catch (err: unknown) {
-      const reason = err instanceof Error ? err.message : String(err)
-      throw new Error(`invalid ${label} (cannot read the file: ${reason})`)
-    }
-  }
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    throw new Error(`invalid ${label} (must be valid JSON)`)
-  }
+  // Inline JSON can hold a `type` text, so it is never shown.
+  const { parsed, label } = readJsonFlag('--actions', list[0])
   if (!Array.isArray(parsed)) {
     throw new Error(`invalid ${label} (must be a JSON array of actions)`)
   }

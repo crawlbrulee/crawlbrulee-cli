@@ -360,8 +360,11 @@ crawlbrulee scrape url https://shop.example.com/books \
 crawlbrulee scrape url https://shop.example.com --actions @search.json -ss
 ```
 
-- up to 12 actions and 60 s for the whole list. a list that does something runs in a browser
-  and is never read from or written to the cache. the actions cost no extra credits.
+- up to 12 actions and 60 s for the whole list. a list that does something runs in a browser,
+  so the scrape is billed as a browser scrape, and it is never read from or written to the
+  cache. the actions themselves cost no extra credits.
+- if a try fails and is retried, the actions run again from the start. don't use them for
+  something that must happen only once, like placing an order.
 - when an action fails, the list stops there. the page still comes back as it is then, billed
   as usual, with the `actions_incomplete` warning. mark an action `"optional": true` to go on
   past it.
