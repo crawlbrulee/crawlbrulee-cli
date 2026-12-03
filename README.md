@@ -136,7 +136,7 @@ a second family reports a section whose extraction failed outright — the field
 | `screenshot_unavailable`    | a screenshot was asked for, but the page came back from the `http` engine without one — `screenshot` is omitted. |
 | `pdf_unavailable`           | a pdf was asked for, but it could not be made; `pdf` is omitted.                                                 |
 
-`pdf_single_page_overflow` means a `--pdf single` page was taller than 15,000px, so the pdf goes on over more pages. `custom_user_agent` means the request set its own `User-Agent` header (with `--header` or `--headers`); this can lower the success rate.
+`pdf_single_page_overflow` means a `--pdf single` page was taller than 15,000px, so the pdf goes on over more pages. `custom_user_agent` means the request set its own `User-Agent` header (with `--header` or `--headers`); this can lower the success rate. `actions_incomplete` means at least one action in `--actions` failed or never ran; the page is the one the actions left.
 
 the page body has no such code: if it can't be extracted the scrape fails outright rather than returning a hollow result, and isn't billed. warnings are stored with the result, so cache hits and `result` fetches report them too, filtered to the outputs you asked for. `metadata_truncated` is retired and no longer sent, though a result stored before that change can still carry it.
 
@@ -333,6 +333,60 @@ crawlbrulee scrape url https://app.example.com/orders --headers @headers.json --
 - they work with `--async` and `--wait` too, but not on `map`.
 
 limits and the full rules: [headers and cookies](https://crawlbrulee.com/docs/scrape/custom-headers-and-cookies).
+
+**actions: do things on the page before it is read**
+
+click a "load more" button, fill a search box, pick an option, scroll to the bottom, or wait
+for an element, then read the page as the actions left it. every output, the screenshot and
+the pdf included, shows that page.
+
+```
+--actions <json|@file>               the list of actions, as a json array, in order
+```
+
+seven types: `wait` (`ms`), `scroll` (`pixels`, or `to`: `top`, `bottom`, `left`, `right` or
+a css selector, with an optional `duration_ms`), `wait_for` (`selector`), `hover` (`selector`,
+or `x` and `y`), `click` (`selector`), `type` (`selector` and `text`, with `clear`) and
+`select` (`selector`, and `value` or `label`). every action takes `"optional": true`.
+
+```bash
+crawlbrulee scrape url https://shop.example.com/books \
+  --actions '[{"type":"click","selector":"#load-more"},
+              {"type":"wait_for","selector":".book:nth-child(40)"}]'
+
+# search.json: [ { "type": "type", "selector": "#q", "text": "night garden" },
+#                { "type": "click", "selector": "#search" },
+#                { "type": "wait_for", "selector": ".results" } ]
+crawlbrulee scrape url https://shop.example.com --actions @search.json -ss
+```
+
+- up to 12 actions and 60 s for the whole list. a list that does something runs in a browser
+  and is never read from or written to the cache. the actions cost no extra credits.
+- when an action fails, the list stops there. the page still comes back as it is then, billed
+  as usual, with the `actions_incomplete` warning. mark an action `"optional": true` to go on
+  past it.
+- text mode lists each action after the page, with what happened to it: `ok`, `failed`,
+  `skipped` (it failed but was optional; a `hover` on a mobile device is always skipped) or
+  `not_run` (the list stopped before it). json passes the `actions` array through.
+
+  ```
+  # actions:
+  #   1. type      ok
+  #   2. click     failed
+  #   3. wait_for  not_run
+
+  # warning: actions_incomplete
+  ```
+
+- **the cli never prints the text of a `type` action**, in errors or anywhere else, so a
+  password can go in one. put the list in a file (`@file`) to keep the text out of your shell
+  history and the process list.
+- a list the cli can't read, an unknown action type, or a `type` text that is empty, longer
+  than 200 characters or holds a line break or tab fails before any request is sent. the rest is
+  checked by the api.
+- they work with `--async` and `--wait` too.
+
+the full rules: [actions](https://crawlbrulee.com/docs/scrape/actions).
 
 **other scrape flags:**
 

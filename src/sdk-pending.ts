@@ -35,6 +35,9 @@ export type CliScrapeExtract = Omit<NonNullable<ScrapeRequest['extract']>, 'scre
   pdf?: PdfRequest
 }
 
+// `actions` on the request and the `actions` report on the response come
+// straight from the sdk (1.7.0) through ScrapeRequest and ScrapeResponse.
+
 export type CliScrapeRequest = Omit<ScrapeRequest, 'extract'> & { extract?: CliScrapeExtract }
 export type CliAsyncScrapeRequest = Omit<AsyncScrapeRequest, 'extract'> & {
   extract?: CliScrapeExtract
