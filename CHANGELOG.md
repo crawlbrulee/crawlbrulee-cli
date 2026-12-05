@@ -23,6 +23,10 @@ this project follows [Semantic Versioning](https://semver.org). breaking changes
 - **mistakes are caught early.** a list that isn't valid json, an unknown action, or a `type` text that is empty, too long (over 200 characters) or has a line break or tab fails right away, before anything is sent or billed.
 - good to know: up to 12 actions and 60 seconds per request. a list that does something runs in a browser, so the scrape is billed as a browser scrape, and it is never cached. the actions themselves cost no extra credits. if a try fails and is retried, the actions run again from the start, so don't use them for something that must happen only once, like placing an order. more in the readme, `--help` and the [actions docs](https://crawlbrulee.com/docs/scrape/actions).
 
+### changed
+
+- depends on `@crawlbrulee/sdk` 1.7.0.
+
 ## 5.6.0 (2026-11-20)
 
 ### changed
