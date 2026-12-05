@@ -7,6 +7,7 @@ import {
   renderScrapeText,
 } from '../output/render-scrape.js'
 import { resolveFormatMode } from '../output/tty.js'
+import { parseActionsFlag } from '../parsers/actions.js'
 import { parseDurationSeconds } from '../parsers/duration.js'
 import { parseElementsFlags } from '../parsers/elements.js'
 import { parseCookiesFlags, parseHeadersFlags } from '../parsers/headers-cookies.js'
@@ -39,6 +40,10 @@ export interface ScrapeOptions extends CommonOptions {
   // second one is refused rather than replacing the first.
   headers?: string | string[]
   cookies?: string | string[]
+
+  // `--actions <json|@file>`: a list, like `--elements`, so a second one is
+  // refused rather than replacing the first.
+  actions?: string | string[]
 
   proxy?: string
   requireJs?: boolean
@@ -131,6 +136,26 @@ headers and cookies:
   details:
   https://crawlbrulee.com/docs/scrape/custom-headers-and-cookies`
 
+/** Shown under `--help` for `scrape url`: browser actions. */
+const ACTIONS_HELP = `
+actions:
+  --actions does things on the page, in order, before it is read: wait,
+  scroll, wait_for, hover, click, type and select. give a JSON array, or
+  @file to read it from a file, for example
+    --actions '[{"type":"click","selector":"#load-more"},
+                {"type":"wait_for","selector":".item:nth-child(20)"}]'
+  every output, the screenshot and the pdf included, shows the page as the
+  actions left it. up to 12 actions and 60 s in total. a list that does
+  something runs in a browser, is billed as a browser scrape and is never
+  cached; the actions themselves cost no extra credits. if a try fails and
+  is retried, the actions run again from the start, so don't use them for
+  something that must happen only once. when an action fails, the list stops and the page
+  still comes back, with the actions_incomplete warning; mark an action
+  "optional": true to go on past it. text output lists each action with
+  its status (ok, failed, skipped, not_run). the cli never prints the text
+  of a type action; put it in a file to keep it out of your shell history.
+  details: https://crawlbrulee.com/docs/scrape/actions`
+
 function addWaitOptions(cmd: Command): Command {
   return cmd
     .option('--interval <seconds>', 'seconds between status polls while waiting (default 2)')
@@ -199,6 +224,11 @@ function registerScrapeUrlCommand(scrape: Command): void {
       'every cookie as a JSON array of {"name", "value"}, or @file to read it from a file',
       collectRepeatable
     )
+    .option(
+      '--actions <json>',
+      'things to do on the page before it is read, as a JSON array, or @file to read it from a file',
+      collectRepeatable
+    )
 
     .option(
       '--proxy <tier>',
@@ -249,7 +279,15 @@ function registerScrapeUrlCommand(scrape: Command): void {
   addFormatOptions(cmd)
     .addHelpText(
       'after',
-      PDF_HELP + '\n' + ELEMENTS_HELP + '\n' + HEADERS_HELP + '\n' + PAGE_STATUS_HELP
+      PDF_HELP +
+        '\n' +
+        ELEMENTS_HELP +
+        '\n' +
+        ACTIONS_HELP +
+        '\n' +
+        HEADERS_HELP +
+        '\n' +
+        PAGE_STATUS_HELP
     )
     .action(withErrorHandler(runScrapeUrl))
 }
@@ -446,6 +484,8 @@ export function buildScrapeRequest(url: string, opts: ScrapeOptions): CliScrapeR
   if (headers !== undefined) body.headers = headers
   const cookies = parseCookiesFlags(opts.cookie, opts.cookies)
   if (cookies !== undefined) body.cookies = cookies
+  const actions = parseActionsFlag(opts.actions)
+  if (actions !== undefined) body.actions = actions
 
   if (opts.proxy) body.proxy = parseProxy(opts.proxy)
   if (opts.requireJs) body.require_js = true

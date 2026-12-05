@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@crawlbrulee/sdk':
-        specifier: ^1.6.0
-        version: 1.6.0
+        specifier: ^1.7.0
+        version: 1.7.0
       '@inquirer/prompts':
         specifier: ^7.0.0
         version: 7.10.1(@types/node@22.20.5)
@@ -45,8 +45,8 @@ importers:
 
 packages:
 
-  '@crawlbrulee/sdk@1.6.0':
-    resolution: {integrity: sha512-4HyL92QcRy0P2LiJbCYV9fivz0vbkOOA8CSWNEB3rB/C2IgpU1dU8YobED82zrxpYpUL4XsInaxoW9Ea4MmvLA==}
+  '@crawlbrulee/sdk@1.7.0':
+    resolution: {integrity: sha512-Olz+sgwGMMlSJj3V4pozlhvkzchP0aiYXV4pjgit8S7+yXg8K5F9eYS3REpN61H2oqkNjn48eTXDo0PypGPSCQ==}
     engines: {node: '>=22'}
 
   '@eslint-community/eslint-utils@4.10.1':
@@ -1369,7 +1369,7 @@ packages:
 
 snapshots:
 
-  '@crawlbrulee/sdk@1.6.0': {}
+  '@crawlbrulee/sdk@1.7.0': {}
 
   '@eslint-community/eslint-utils@4.10.1(eslint@9.39.5)':
     dependencies:

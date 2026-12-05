@@ -88,6 +88,17 @@ export function renderScrapeText(res: CliScrapeResponse): string {
     lines.push(`(no body returned for ${res.url})`)
   }
 
+  // What happened to each action, in the order sent. The report carries only
+  // the type and the status, never a selector or a `type` text.
+  if (res.actions && res.actions.length > 0) {
+    pushGap(lines)
+    lines.push('# actions:')
+    const width = Math.max(...res.actions.map(a => a.type.length))
+    res.actions.forEach((a, i) => {
+      lines.push(`#   ${i + 1}. ${a.type.padEnd(width)}  ${a.status}`)
+    })
+  }
+
   const unsupported = res.unsupported_fields ?? []
   const warnings = res.warnings ?? []
   if (unsupported.length > 0 || warnings.length > 0) {
