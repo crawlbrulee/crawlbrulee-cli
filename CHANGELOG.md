@@ -4,7 +4,7 @@ all notable changes to the `crawlbrulee` cli are documented here.
 
 this project follows [Semantic Versioning](https://semver.org). breaking changes — renamed or removed commands and flags — land in major releases.
 
-## 5.7.0 (unreleased)
+## 5.7.0 (2026-12-10)
 
 ### added
 
@@ -19,7 +19,7 @@ this project follows [Semantic Versioning](https://semver.org). breaking changes
   give the list as json, or as `@file` to read it from a file. there are seven kinds of action: `wait`, `scroll`, `wait_for`, `hover`, `click`, `type` and `select`. it works with `--async` and `--wait` too.
 
 - **you see what happened to each action.** in text mode, a short list after the page shows each action as `ok`, `failed`, `skipped` or `not_run`. if one failed, you still get the page as it was at that point, plus a `# warning: actions_incomplete` line. in json, the same list is in the `actions` field.
-- **what you type stays private.** the cli never shows the text of a `type` action, so it's safe for a password. keep it in a file to keep it out of your shell history too.
+- **what you type stays private.** the cli never shows the text of a `type` action. keep it in a file to keep it out of your shell history too. a `type` action fails on a password field.
 - **mistakes are caught early.** a list that isn't valid json, an unknown action, or a `type` text that is empty, too long (over 200 characters) or has a line break or tab fails right away, before anything is sent or billed.
 - good to know: up to 12 actions and 60 seconds per request. a list that does something runs in a browser, so the scrape is billed as a browser scrape, and it is never cached. the actions themselves cost no extra credits. if a try fails and is retried, the actions run again from the start, so don't use them for something that must happen only once, like placing an order. more in the readme, `--help` and the [actions docs](https://crawlbrulee.com/docs/scrape/actions).
 

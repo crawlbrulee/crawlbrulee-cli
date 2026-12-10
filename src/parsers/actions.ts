@@ -2,8 +2,8 @@ import type { ScrapeAction, ScrapeActionType } from '@crawlbrulee/sdk'
 
 import { readJsonFlag, toList } from './json-flag.js'
 
-// The text of a `type` action is often a secret (a password, a search the user
-// wants private). No message in this file may ever hold it, or a raw flag
+// The text of a `type` action can be private (an email address, a search the
+// user wants private). No message in this file may ever hold it, or a raw flag
 // string that could hold it: errors name an action by its position
 // (`action #3`). JSON parse errors are not passed on either, because the
 // engine's message quotes a piece of the input.

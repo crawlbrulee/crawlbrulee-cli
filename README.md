@@ -381,9 +381,9 @@ crawlbrulee scrape url https://shop.example.com --actions @search.json -ss
   # warning: actions_incomplete
   ```
 
-- **the cli never prints the text of a `type` action**, in errors or anywhere else, so a
-  password can go in one. put the list in a file (`@file`) to keep the text out of your shell
-  history and the process list.
+- **the cli never prints the text of a `type` action**, in errors or anywhere else. put the
+  list in a file (`@file`) to keep the text out of your shell history and the process list.
+- a `type` action fails on anything you can't type into, and on a password field.
 - a list the cli can't read, an unknown action type, or a `type` text that is empty, longer
   than 200 characters or holds a line break or tab fails before any request is sent. the rest is
   checked by the api.
