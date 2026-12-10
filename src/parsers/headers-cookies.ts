@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs'
+import { readJsonFlag, toList } from './json-flag.js'
 
 /**
  * One cookie in the request body: the shape the api takes in `cookies`.
@@ -93,11 +93,6 @@ export function parseCookiesFlags(
  * reaching the api's 400, which quotes the name.
  */
 const NAME_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
-
-function toList(value: string | string[] | undefined): string[] {
-  if (value === undefined) return []
-  return Array.isArray(value) ? value : [value]
-}
 
 /**
  * Split `Name: value` on the first colon only: a value can hold colons too
@@ -229,26 +224,4 @@ function parseCookiesJson(raw: string): ScrapeCookieInput[] {
     }
     return { name, value }
   })
-}
-
-/** Read inline JSON, or `@path` to read the JSON from a file. */
-function readJsonFlag(flag: string, raw: string): { parsed: unknown; text: string; label: string } {
-  // Name a file by its `@path`. Inline JSON holds the values, so it is never
-  // shown: the label is just the flag.
-  const fromFile = raw.startsWith('@')
-  const label = fromFile ? `${flag} '${raw}'` : flag
-  let text = raw
-  if (fromFile) {
-    try {
-      text = readFileSync(raw.slice(1), 'utf8')
-    } catch (err: unknown) {
-      const reason = err instanceof Error ? err.message : String(err)
-      throw new Error(`invalid ${label} (cannot read the file: ${reason})`)
-    }
-  }
-  try {
-    return { parsed: JSON.parse(text), text, label }
-  } catch {
-    throw new Error(`invalid ${label} (must be valid JSON)`)
-  }
 }
