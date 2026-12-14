@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { RateLimitError } from '@crawlbrulee/sdk'
+import { QueueFullError, RateLimitError } from '@crawlbrulee/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { runScrapeResult, runScrapeUrl } from '../src/commands/scrape.js'
@@ -120,8 +120,8 @@ describe('formatError — async errors from the api', () => {
       runScrapeUrl('https://example.com', { apiKey: 'cwbl_test_key', async: true })
     )
 
-    // The pinned sdk turns every 429 into a RateLimitError named too_many_requests.
-    expect(err).toBeInstanceOf(RateLimitError)
+    // The sdk keeps the real name: a queue_full 429 is a QueueFullError, not a rate limit.
+    expect(err).toBeInstanceOf(QueueFullError)
     expect(formatError(err)).toBe(
       'error: queue_full — Too many jobs are waiting to start. (wait for some of your jobs to start, then submit again)'
     )

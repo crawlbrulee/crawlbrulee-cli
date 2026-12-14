@@ -14,9 +14,8 @@ export function formatError(err: unknown): string {
 }
 
 /**
- * The error's name, as a plain string. The sdk floor (1.7.0) names every 429
- * `too_many_requests`, even one whose body says `queue_full`, so for a 429 the
- * body's own name wins. sdk 1.8.0 keeps the real name; then this can go.
+ * The error's name, as a plain string. For a rate limit the body's own name
+ * wins, so a 429 the sdk does not know yet still shows the name the api sent.
  */
 function apiErrorName(err: CrawlbruleeError): string | null {
   if (err instanceof RateLimitError) {

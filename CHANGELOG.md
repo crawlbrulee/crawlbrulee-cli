@@ -6,6 +6,8 @@ this project follows [Semantic Versioning](https://semver.org). breaking changes
 
 ## unreleased
 
+## 5.8.0 (2026-12-14)
+
 ### added
 
 - **`--priority high` waits for a free slot instead of failing.** scrapes, maps and async jobs share your plan's concurrency slots. when every slot is in use, a call fails at once with `usage_allocation_error` (reason `concurrency_limit`). the new `--priority` flag on `scrape url` and `map` takes `normal` (the default, the same as before) or `high`. with `high`, the call waits up to 30 seconds for a free slot, ahead of your waiting async jobs, and fails the same way only if none frees up. same price; the call can take up to 30 seconds longer. it doesn't work with `--async`: a background job waits its turn. the cli sends `priority` only when you give the flag. more in the readme, `--help` and the [priority docs](https://crawlbrulee.com/docs/rate-limits#priority).
