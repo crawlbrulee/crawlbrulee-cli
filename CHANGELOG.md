@@ -4,6 +4,14 @@ all notable changes to the `crawlbrulee` cli are documented here.
 
 this project follows [Semantic Versioning](https://semver.org). breaking changes — renamed or removed commands and flags — land in major releases.
 
+## unreleased
+
+### added
+
+- **`--priority high` waits for a free slot instead of failing.** scrapes, maps and async jobs share your plan's concurrency slots. when every slot is in use, a call fails at once with `usage_allocation_error` (reason `concurrency_limit`). the new `--priority` flag on `scrape url` and `map` takes `normal` (the default, the same as before) or `high`. with `high`, the call waits up to 30 seconds for a free slot, ahead of your waiting async jobs, and fails the same way only if none frees up. same price; the call can take up to 30 seconds longer. it doesn't work with `--async`: a background job waits its turn. the cli sends `priority` only when you give the flag. more in the readme, `--help` and the [priority docs](https://crawlbrulee.com/docs/rate-limits#priority).
+- **a failed job says why, and what kind of failure it was.** `scrape status` on a failed job shows what went wrong and what to do in the `# error:` line, and the kind of failure in a new `# error type:` line: `queue_timeout` (the job waited too long to start, so it was not run; not billed), `insufficient_credits` (not enough credits left when the job was about to start; not run, not billed) or `scrape_failed` (any other failure). a type the cli doesn't know yet shows as `scrape_failed`. when the api gives no type, you get the `# error:` line alone, as before. `scrape result` on a failed job adds the type to `job_failed`: `(error type: queue_timeout)`. `--json` output is the api's answer, unchanged.
+- **`queue_full` has its own name and a hint.** when too many of your jobs are already waiting to start, `scrape url --async` fails with `error: queue_full — … (wait for some of your jobs to start, then submit again)`. when the api says how many jobs your account may have waiting, the hint names that number. nothing was created or billed. it is not a rate limit, so submitting again right away won't help.
+
 ## 5.7.0 (2026-12-10)
 
 ### added

@@ -1,17 +1,44 @@
-import type { AsyncJobStatusResponse, AsyncScrapeResponse } from '@crawlbrulee/sdk'
+import type { AsyncScrapeResponse } from '@crawlbrulee/sdk'
 
-import type { CliScrapeResponse } from '../sdk-pending.js'
+import type {
+  AsyncJobErrorType,
+  CliAsyncJobStatusResponse,
+  CliScrapeResponse,
+} from '../sdk-pending.js'
 import { scrapeFooterLine, scrapeUsageLine } from './usage.js'
 
 export function renderAsyncScrapeText(res: AsyncScrapeResponse): string {
   return `job_id: ${res.job_id}`
 }
 
-export function renderJobStatusText(res: AsyncJobStatusResponse): string {
+const ASYNC_JOB_ERROR_TYPES: readonly AsyncJobErrorType[] = [
+  'queue_timeout',
+  'insufficient_credits',
+  'scrape_failed',
+]
+
+/** A failure type the cli doesn't know yet reads as `scrape_failed`. */
+export function asyncJobErrorType(raw: string): AsyncJobErrorType {
+  if (ASYNC_JOB_ERROR_TYPES.includes(raw as AsyncJobErrorType)) {
+    return raw as AsyncJobErrorType
+  }
+  return 'scrape_failed'
+}
+
+export function renderJobStatusText(res: CliAsyncJobStatusResponse): string {
   const lines = [`status: ${res.status}`, `job_id: ${res.job_id}`, `created: ${res.created_at}`]
 
-  if (res.status === 'failed' && res.error) {
-    lines.push(`# error: ${res.error}`)
+  if (res.status === 'failed') {
+    if (res.error_msg) {
+      // A newer api: `error_msg` is the text and `error` the type.
+      lines.push(`# error: ${res.error_msg}`)
+      if (res.error) {
+        lines.push(`# error type: ${asyncJobErrorType(res.error)}`)
+      }
+    } else if (res.error) {
+      // An older api sent only a sentence in `error`.
+      lines.push(`# error: ${res.error}`)
+    }
   }
 
   if (res.response_meta?.usage) {

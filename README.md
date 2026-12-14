@@ -399,6 +399,7 @@ the full rules: [actions](https://crawlbrulee.com/docs/scrape/actions).
 --exclude-selectors "nav,footer"     CSS selectors stripped from the result
 --cache-max-age 86400                cache cutoff in seconds
 --zero-data-retention                keep the result out of the shared cache (+1 credit; must be enabled for your organization)
+--priority <normal|high>             when every concurrency slot is in use: high waits up to 30 s instead of failing
 --locale en-US                       BCP-47 locale: the language to ask the site for
 --country US                         ISO 3166-1 alpha-2 country code (eu / europe also accepted)
 -o, --output <file>                  write to a file instead of stdout
@@ -409,6 +410,21 @@ what each proxy tier does, and how `--country`/`--locale` steer egress, is docum
 covered in [caching](https://crawlbrulee.com/docs/scrape/caching). for the complete request
 contract behind these flags, see the [scrape endpoint](https://crawlbrulee.com/docs/scrape)
 reference.
+
+**priority**
+
+scrapes, maps and async jobs share your plan's concurrency slots. when every slot is in use (say,
+you run async jobs at your plan's maximum concurrency), a scrape or map fails at once with
+`usage_allocation_error` (reason `concurrency_limit`). with `--priority high` it waits up to 30
+seconds for a free slot instead, ahead of your waiting async jobs. if no slot frees up in that time,
+it fails the same way. it costs the same, but the call can take up to 30 seconds longer. the default
+is `normal`: fail at once, as before. `--priority` works on `scrape url` and on `map`, not with
+`--async`: a background job waits its turn. an async job never fails this way: it waits as
+`pending` until a slot frees up. see [priority](https://crawlbrulee.com/docs/rate-limits#priority).
+
+```bash
+crawlbrulee scrape url https://example.com --priority high
+```
 
 **zero data retention**
 
@@ -459,7 +475,8 @@ terminal state; `--webhook-metadata` must be a json **object** and is returned v
 the webhook payload's `data.metadata`. configure the signing secret in the dashboard
 (account → webhooks). `--wait` requires `--async` (and `--interval`/`--timeout` require
 `--wait`); `--webhook-url`/`--webhook-metadata` require `--async`, and `--webhook-metadata`
-requires `--webhook-url`; invalid json fails with a clear error.
+requires `--webhook-url`; `--priority` works only without `--async`; invalid json fails with a
+clear error.
 
 the job lifecycle is documented under [async scrape](https://crawlbrulee.com/docs/scrape/async);
 the delivery contract and payload shape under [webhooks](https://crawlbrulee.com/docs/scrape/webhooks),
@@ -476,9 +493,20 @@ crawlbrulee scrape status job_abc123
 # created: 2026-07-13T10:00:00.000Z
 ```
 
-when the job is `done`, the status carries the `response_meta.usage` object; when it
-`failed`, an `# error: …` line explains why. a job whose page came back with a status like 404
-is `done`, not `failed` — the page is in the result, with its `page_status_code`.
+when the job is `done`, the status carries the `response_meta.usage` object. when it
+`failed`, an `# error: …` line says what went wrong and what to do, and an `# error type: …`
+line names the kind of failure:
+
+- `queue_timeout`: the job waited too long to start, so it was not run. not billed.
+- `insufficient_credits`: your account didn't have enough credits left when the job was about
+  to start, so it was not run. not billed.
+- `scrape_failed`: any other failure.
+
+a type the cli doesn't know yet shows as `scrape_failed`. when the api gives no type, only the
+`# error:` line shows. `--json` prints the api's answer as it is: the type is in `error`, the
+text in `error_msg`. a failed job's `scrape.complete` webhook carries the same two fields in
+`data`. a job whose page came back with a status like 404 is `done`, not `failed` — the page is
+in the result, with its `page_status_code`.
 
 #### async jobs that ask only for a capture
 
@@ -492,7 +520,8 @@ when the capture could not be made.
 ### `crawlbrulee scrape result <job-id>`
 
 fetch the result of a completed async job. renders exactly like a synchronous `scrape url`,
-page status included.
+page status included. on a failed job it fails with `job_failed` and the text, plus the type
+when the api gives one: `error: job_failed — <text> (error type: queue_timeout)`.
 if the job isn't finished yet, it errors — check `scrape status` first, or use `scrape wait`.
 
 `scrape status` and `scrape result` answer for 24 hours after you submit the job. after that both
@@ -538,6 +567,7 @@ crawlbrulee map https://example.com --depth 0 --entries sitemaps   # the top sit
 crawlbrulee map https://example.com --depth 1 --entries sitemaps   # the top files and every file they list
 crawlbrulee map https://example.com --sitemap-url https://example.com/sitemap-products-1.xml.gz
 crawlbrulee map https://example.com --modified-since 2026-11-01    # pages changed since then
+crawlbrulee map https://example.com --priority high                # wait up to 30 s for a free slot
 ```
 
 | flag                      | effect                                                                                                 |
@@ -556,8 +586,14 @@ crawlbrulee map https://example.com --modified-since 2026-11-01    # pages chang
 | `--proxy <tier>`          | `basic` \| `advanced` \| `auto`                                                                        |
 | `--cache-max-age <sec>`   | cache cutoff in seconds                                                                                |
 | `--zero-data-retention`   | keep the result out of the shared cache (+1 credit; must be enabled for your organization)             |
+| `--priority <level>`      | `normal` (default) \| `high`: wait up to 30 s for a free slot instead of failing (see below)           |
 | `--country <iso>`         | ISO 3166-1 alpha-2 country — proxy egress hint (`eu` / `europe` also accepted)                         |
 | `-o, --output <file>`     | write to a file instead of stdout                                                                      |
+
+**priority.** `--priority high` works on `map` the same way as on `scrape url`: when every
+concurrency slot is in use, the map waits up to 30 seconds for a free slot instead of failing with
+`usage_allocation_error` (reason `concurrency_limit`). same price; the call can take up to 30
+seconds longer. see [priority](https://crawlbrulee.com/docs/rate-limits#priority).
 
 **text output.** each line is a url, so the list pipes straight into the next command. with
 `--entries all`, where pages and sitemap files mix, each line is `<type> <lastmod> <url>`
@@ -774,6 +810,7 @@ error: too_many_redirects — Target site redirected the request too many times.
 error: page_too_large — The page is too large or too complex to convert.
 error: target_unreachable — Could not reach the target site. (retrying later may help)
 error: zero_data_retention_not_enabled — zero_data_retention is not enabled for your organization. (resend without --zero-data-retention, or ask us to turn it on for your organization)
+error: queue_full — too many jobs waiting (wait for some of your jobs to start, then submit again)
 error: service_unavailable — backend unavailable (temporary — safe to retry)
 error: invalid_url — not a valid URL
 error: not logged in — run `crawlbrulee login` or set CRAWLBRULEE_API_KEY
@@ -781,6 +818,11 @@ error: not logged in — run `crawlbrulee login` or set CRAWLBRULEE_API_KEY
 
 `service_unavailable` (HTTP 503) is a transient backend failure, not a problem with your api
 key — retry it with backoff rather than rotating credentials.
+
+`queue_full` (HTTP 429) comes from `scrape url --async` when too many of your jobs are already
+waiting to start. it is not a rate limit: nothing was created or billed, and submitting again
+right away won't help. wait for some of your jobs to start, then submit again. when the api says
+how many jobs your account may have waiting, the hint names that number.
 
 `target_unreachable` (HTTP 502) means we could not reach the site — for example it timed out,
 or its certificate is not valid. the site may be down; try again later. it is not billed. a

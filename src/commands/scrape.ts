@@ -13,6 +13,7 @@ import { parseElementsFlags } from '../parsers/elements.js'
 import { parseCookiesFlags, parseHeadersFlags } from '../parsers/headers-cookies.js'
 import { parseNonNegativeInt } from '../parsers/integers.js'
 import { parsePdfFlag } from '../parsers/pdf.js'
+import { parsePriority } from '../parsers/priority.js'
 import { parseProxy } from '../parsers/proxy.js'
 import { parseScreenshotFlag } from '../parsers/screenshot.js'
 import type { CliAsyncScrapeRequest, CliScrapeExtract, CliScrapeRequest } from '../sdk-pending.js'
@@ -51,6 +52,7 @@ export interface ScrapeOptions extends CommonOptions {
   keepAds?: boolean
   cacheMaxAge?: string
   zeroDataRetention?: boolean
+  priority?: string // sync only: `--async` refuses it
 
   locale?: string
   country?: string
@@ -156,6 +158,17 @@ actions:
   of a type action; put it in a file to keep it out of your shell history.
   details: https://crawlbrulee.com/docs/scrape/actions`
 
+/** Shown under `--help` for `scrape url`: what --priority does. */
+const PRIORITY_HELP = `
+priority:
+  scrapes, maps and async jobs share your plan's concurrency slots. when
+  every slot is in use, a scrape fails at once with usage_allocation_error
+  (reason: concurrency_limit). with --priority high it waits up to 30 s for
+  a free slot instead, ahead of your waiting async jobs, and fails the same
+  way only if none frees up. same price; the call can take up to 30 s
+  longer. not with --async: a background job waits its turn. details:
+  https://crawlbrulee.com/docs/rate-limits#priority`
+
 function addWaitOptions(cmd: Command): Command {
   return cmd
     .option('--interval <seconds>', 'seconds between status polls while waiting (default 2)')
@@ -251,6 +264,10 @@ function registerScrapeUrlCommand(scrape: Command): void {
       '--zero-data-retention',
       'keeps the result out of the shared cache; anything stored to deliver it is kept for 24 hours, then deleted. adds 1 credit. must be enabled for your organization'
     )
+    .option(
+      '--priority <level>',
+      'when every concurrency slot is in use: high waits up to 30 s for a free slot instead of failing (normal | high, default normal; not with --async)'
+    )
 
     .option('--locale <bcp47>', 'BCP-47 locale tag (e.g. en-US)')
     .option(
@@ -286,6 +303,8 @@ function registerScrapeUrlCommand(scrape: Command): void {
         ACTIONS_HELP +
         '\n' +
         HEADERS_HELP +
+        '\n' +
+        PRIORITY_HELP +
         '\n' +
         PAGE_STATUS_HELP
     )
@@ -506,6 +525,10 @@ export function buildScrapeRequest(url: string, opts: ScrapeOptions): CliScrapeR
     body.cache = { max_age: parseNonNegativeInt(opts.cacheMaxAge, '--cache-max-age') }
   }
   if (opts.zeroDataRetention) body.zero_data_retention = true
+  // Sent only when the flag is given: the api's default is normal.
+  if (opts.priority !== undefined) {
+    body.priority = parsePriority(opts.priority)
+  }
   if (opts.locale || opts.country) {
     const location: { locale?: string; country?: string } = {}
     if (opts.locale) location.locale = opts.locale
@@ -517,6 +540,10 @@ export function buildScrapeRequest(url: string, opts: ScrapeOptions): CliScrapeR
 }
 
 export function buildAsyncScrapeRequest(url: string, opts: ScrapeOptions): CliAsyncScrapeRequest {
+  // --priority is for a sync scrape only; refuse it rather than drop it silently.
+  if (opts.priority !== undefined) {
+    throw new Error('--priority works only without --async: a background job waits its turn')
+  }
   // --webhook-metadata only makes sense alongside a webhook URL.
   if (opts.webhookMetadata !== undefined && opts.webhookUrl === undefined) {
     throw new Error('--webhook-metadata requires --webhook-url')

@@ -1,4 +1,5 @@
 import type {
+  AsyncJobStatusResponse,
   AsyncScrapeRequest,
   MapEntries,
   MapLinkItem,
@@ -38,12 +39,41 @@ export type CliScrapeExtract = Omit<NonNullable<ScrapeRequest['extract']>, 'scre
 // `actions` on the request and the `actions` report on the response come
 // straight from the sdk (1.7.0) through ScrapeRequest and ScrapeResponse.
 
-export type CliScrapeRequest = Omit<ScrapeRequest, 'extract'> & { extract?: CliScrapeExtract }
+/**
+ * `priority` on a sync scrape and on a map. The sdk floor (1.7.0) does not type
+ * it yet; the sdk sends the request as JSON as it is, so the field still goes
+ * out. An async scrape does not take it, so CliAsyncScrapeRequest has no
+ * `priority`. Later: use the sdk type and remove this.
+ */
+export type RequestPriority = 'normal' | 'high'
+
+export type CliScrapeRequest = Omit<ScrapeRequest, 'extract'> & {
+  extract?: CliScrapeExtract
+  /** When every concurrency slot is in use: `high` waits up to 30 s for one. */
+  priority?: RequestPriority
+}
 export type CliAsyncScrapeRequest = Omit<AsyncScrapeRequest, 'extract'> & {
   extract?: CliScrapeExtract
 }
 
 export type CliScrapeResponse = ScrapeResponse & { pdf?: PdfResult }
+
+/**
+ * The type of failure of a failed async job. A newer api may add more:
+ * read a type you don't know as `scrape_failed`.
+ */
+export type AsyncJobErrorType = 'queue_timeout' | 'insufficient_credits' | 'scrape_failed'
+
+/**
+ * A job's status with `error_msg`, which the sdk floor (1.7.0) does not type
+ * yet. On a failed job, `error` is the type and `error_msg` the text. An older
+ * api sent only a sentence in `error`, with no `error_msg`. Later: use the sdk
+ * type and remove this.
+ */
+export type CliAsyncJobStatusResponse = AsyncJobStatusResponse & {
+  /** What went wrong and what to do, when the job failed. */
+  error_msg?: string
+}
 
 /** The map request fields the sdk floor does not type yet. */
 export type CliMapRequest = MapRequest & {
@@ -56,6 +86,8 @@ export type CliMapRequest = MapRequest & {
   entries?: MapEntries
   /** An ISO 8601 date and time with a time zone. */
   modified_since?: string
+  /** When every concurrency slot is in use: `high` waits up to 30 s for one. */
+  priority?: RequestPriority
 }
 
 /** A map link: every link carries `type` and `lastmod`. */

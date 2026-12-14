@@ -532,3 +532,122 @@ describe('buildScrapeRequest — zero data retention', () => {
     expect(body.zero_data_retention).toBe(true)
   })
 })
+
+describe('--priority', () => {
+  let tempCfg: string
+  const ORIG_KEY = process.env.CRAWLBRULEE_API_KEY
+
+  beforeEach(async () => {
+    tempCfg = await mkdtemp(join(tmpdir(), 'crawlbrulee-cli-'))
+    process.env.XDG_CONFIG_HOME = tempCfg
+    delete process.env.CRAWLBRULEE_API_KEY
+  })
+
+  afterEach(async () => {
+    delete process.env.XDG_CONFIG_HOME
+    if (ORIG_KEY === undefined) delete process.env.CRAWLBRULEE_API_KEY
+    else process.env.CRAWLBRULEE_API_KEY = ORIG_KEY
+    await rm(tempCfg, { recursive: true, force: true })
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function stubScrapeFetch() {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ url: 'https://example.com', markdown: '# hi' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    return fetchMock
+  }
+
+  function sentBody(fetchMock: ReturnType<typeof stubScrapeFetch>): Record<string, unknown> {
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    return JSON.parse(init.body as string) as Record<string, unknown>
+  }
+
+  it('--priority high sends priority: "high" on the sync scrape', async () => {
+    const fetchMock = stubScrapeFetch()
+
+    await runScrapeUrl('https://example.com', {
+      apiKey: 'cwbl_test_key',
+      priority: 'high',
+      json: true,
+    })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(calledUrl).toMatch(/\/api\/scrape$/)
+    expect(sentBody(fetchMock).priority).toBe('high')
+  })
+
+  it('--priority normal is sent as given', () => {
+    const body = buildScrapeRequest('https://example.com', { priority: 'normal' })
+    expect(body.priority).toBe('normal')
+  })
+
+  // The api's default is normal, and an api without the field refuses it, so
+  // the cli must not send a value of its own.
+  it('leaves priority out of the body when the flag is not given', async () => {
+    const fetchMock = stubScrapeFetch()
+
+    await runScrapeUrl('https://example.com', { apiKey: 'cwbl_test_key', json: true })
+
+    expect(sentBody(fetchMock)).not.toHaveProperty('priority')
+  })
+
+  it('--priority with --async is refused and makes no request', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      runScrapeUrl('https://example.com', {
+        apiKey: 'cwbl_test_key',
+        async: true,
+        priority: 'high',
+      })
+    ).rejects.toThrow(/--priority works only without --async/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('--priority with --async --wait is refused too', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      runScrapeUrl('https://example.com', {
+        apiKey: 'cwbl_test_key',
+        async: true,
+        wait: true,
+        priority: 'normal',
+      })
+    ).rejects.toThrow(/--priority works only without --async/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('the async request builder refuses it as well', () => {
+    expect(() => buildAsyncScrapeRequest('https://example.com', { priority: 'high' })).toThrow(
+      /--priority works only without --async/
+    )
+  })
+
+  it('a bad value is refused and makes no request', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(
+      runScrapeUrl('https://example.com', { apiKey: 'cwbl_test_key', priority: 'urgent' })
+    ).rejects.toThrow("invalid --priority 'urgent' (expected one of: normal, high)")
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('values are exact: HIGH is refused', () => {
+    expect(() => buildScrapeRequest('https://example.com', { priority: 'HIGH' })).toThrow(
+      /invalid --priority 'HIGH'/
+    )
+  })
+})

@@ -482,3 +482,84 @@ describe('runMap — the new map fields on the wire', () => {
     )
   })
 })
+
+describe('map --priority', () => {
+  let tempCfg: string
+
+  beforeEach(async () => {
+    tempCfg = await mkdtemp(join(tmpdir(), 'crawlbrulee-cli-'))
+    process.env.XDG_CONFIG_HOME = tempCfg
+    delete process.env.CRAWLBRULEE_API_KEY
+  })
+
+  afterEach(async () => {
+    delete process.env.XDG_CONFIG_HOME
+    await rm(tempCfg, { recursive: true, force: true })
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function stubMapFetch() {
+    const answer = {
+      links: [],
+      response_meta: {
+        pagination: { page: 1, limit: 5000, total: 0, total_pages: 0, has_more: false },
+        truncation: {
+          storage_capped: false,
+          response_capped: false,
+          total_before_max_results: 0,
+          total_before_max_urls: 0,
+          total_detected_before_storage_cap: 0,
+          discovery_capped: false,
+          sitemaps_skipped: 0,
+          unread_sitemaps: [],
+          discovery_cap_reason: null,
+        },
+        usage: { total_credit_cost: 1, engine: 'http', proxy: 'basic' },
+      },
+    }
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify(answer), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+    return fetchMock
+  }
+
+  function sentBody(fetchMock: ReturnType<typeof stubMapFetch>): Record<string, unknown> {
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    return JSON.parse(init.body as string) as Record<string, unknown>
+  }
+
+  it('--priority high sends priority: "high" to /api/map', async () => {
+    const fetchMock = stubMapFetch()
+
+    await runMap('https://example.com', { apiKey: 'cwbl_test', priority: 'high', json: true })
+
+    const [calledUrl] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(calledUrl).toMatch(/\/api\/map$/)
+    expect(sentBody(fetchMock)).toEqual({ url: 'https://example.com', priority: 'high' })
+  })
+
+  it('leaves priority out of the body when the flag is not given', async () => {
+    const fetchMock = stubMapFetch()
+
+    await runMap('https://example.com', { apiKey: 'cwbl_test', json: true })
+
+    expect(sentBody(fetchMock)).not.toHaveProperty('priority')
+  })
+
+  it('--priority normal is sent as given', () => {
+    expect(buildMapRequest('https://example.com', { priority: 'normal' }).priority).toBe('normal')
+  })
+
+  it('a bad value is refused', () => {
+    expect(() => buildMapRequest('https://example.com', { priority: 'low' })).toThrow(
+      "invalid --priority 'low' (expected one of: normal, high)"
+    )
+  })
+})

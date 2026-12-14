@@ -3,6 +3,7 @@ import { Option, type Command } from 'commander'
 import { renderMapText } from '../output/render-map.js'
 import { parseNonNegativeInt, parsePositiveInt } from '../parsers/integers.js'
 import { parseDepth, parseEntries, parseModifiedSince } from '../parsers/map.js'
+import { parsePriority } from '../parsers/priority.js'
 import { parseProxy } from '../parsers/proxy.js'
 import type { CliMapRequest, CliMapResponse } from '../sdk-pending.js'
 import { addFormatOptions, runCommand, withErrorHandler, type CommonOptions } from './runner.js'
@@ -24,10 +25,11 @@ export interface MapOptions extends CommonOptions {
   proxy?: string
   cacheMaxAge?: string
   zeroDataRetention?: boolean
+  priority?: string
   country?: string
 }
 
-/** Shown under `--help` for `map`: mapping a very large site in several calls. */
+/** Shown under `--help` for `map`: mapping a very large site in several calls, and --priority. */
 const MAP_HELP = `
 a very large site, in several calls:
   1. list its top sitemap files and every file they list:
@@ -44,7 +46,15 @@ a very large site, in several calls:
   one at a low --depth with --entries pages (the default) returns no pages:
   use --entries sitemaps or a higher --depth. with --entries all, each line
   is <type> <lastmod> <url>. the full walk-through:
-  https://crawlbrulee.com/docs/map/sitemaps#map-a-very-large-or-deep-site-in-several-calls`
+  https://crawlbrulee.com/docs/map/sitemaps#map-a-very-large-or-deep-site-in-several-calls
+
+priority:
+  maps, scrapes and async jobs share your plan's concurrency slots. when
+  every slot is in use, a map fails at once with usage_allocation_error
+  (reason: concurrency_limit). with --priority high it waits up to 30 s for
+  a free slot instead, ahead of your waiting async jobs, and fails the same
+  way only if none frees up. same price; the call can take up to 30 s
+  longer. details: https://crawlbrulee.com/docs/rate-limits#priority`
 
 export function registerMapCommand(program: Command): void {
   const cmd = program
@@ -89,6 +99,10 @@ export function registerMapCommand(program: Command): void {
       'keeps the result out of the shared cache; anything stored to deliver it is kept for 24 hours, then deleted. adds 1 credit. must be enabled for your organization'
     )
     .option(
+      '--priority <level>',
+      'when every concurrency slot is in use: high waits up to 30 s for a free slot instead of failing (normal | high, default normal)'
+    )
+    .option(
       '--country <iso>',
       "ISO 3166-1 alpha-2 country code (e.g. US) — proxy egress hint; 'eu' / 'europe' also accepted"
     )
@@ -122,6 +136,10 @@ export function buildMapRequest(url: string, opts: MapOptions): CliMapRequest {
   if (opts.sitemapOnly) body.sitemap_only = true
   if (opts.proxy) body.proxy = parseProxy(opts.proxy)
   if (opts.zeroDataRetention) body.zero_data_retention = true
+  // Sent only when the flag is given: the api's default is normal.
+  if (opts.priority !== undefined) {
+    body.priority = parsePriority(opts.priority)
+  }
   if (opts.country) body.location = { country: opts.country }
 
   if (opts.sitemapUrl !== undefined) {
